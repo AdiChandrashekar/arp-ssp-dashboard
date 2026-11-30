@@ -296,7 +296,7 @@ export function attendance(visits, presKey, enrKey) {
 export function mentorSummary(visits, feedbackIdx) {
   const schools = new Set(visits.map((v) => v.school))
   const days = new Set(visits.map((v) => v.date))
-  const fln = visits.filter((v) => v.form === 'FM' || v.form === 'FH')
+  const fln = visits.filter((v) => v.form === 'FM' || v.form === 'FH' || v.form === 'NF')
   return {
     visits: visits.length,
     schools: schools.size,

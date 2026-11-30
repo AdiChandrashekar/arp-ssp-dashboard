@@ -53,6 +53,22 @@ export default function About({ data }) {
         score covers only classrooms that had a plan, and lesson-plan readiness is reported on its own. A mentor's or block's score is the average over the observations they made. It describes the classrooms observed, not the
         mentor's performance.
       </p>
+      {meta.newFormFrom && (
+        <>
+          <h3>The {monthName(meta.newFormFrom)} form</h3>
+          <p>
+            From {monthName(meta.newFormFrom)} mentors fill in a new, shorter observation form: one checklist for every grade and subject, in place of the separate
+            FLN Maths, FLN Hindi and Grades 4-8 sections. The dashboard still splits it the same way: Grade 1-3 Hindi and Maths classrooms count as FLN, and Grades
+            4-8 as Grades 4-8. KPIs the new form asks in the same way carry on. KPIs it no longer asks stop in September 2026 (marked <i>until Sep 2026</i>), and
+            its new questions start in {monthName(meta.newFormFrom)} (marked <i>from {monthName(meta.newFormFrom)}</i>).
+          </p>
+          <p>
+            Because the checklist changed, practice scores from {monthName(meta.newFormFrom)} cover a different set of KPIs and are not directly comparable with
+            earlier months. Compare individual KPIs that carry on instead. The new form also no longer records attendance in the observed class or of children
+            with disabilities, so those figures stop in September 2026. School-wide student and teacher attendance carry on.
+          </p>
+        </>
+      )}
 
       <h3>KPIs</h3>
       {groups.map(([g, title]) => (
@@ -64,6 +80,9 @@ export default function About({ data }) {
               .map((k) => (
                 <li key={k.id}>
                   {k.label} {k.inScore && <span title="Counts toward the practice score">★</span>}
+                  {meta.newFormFrom && k.new === false && <span className="muted"> · until Sep 2026</span>}
+                  {meta.newFormFrom && k.old === false && <span className="muted"> · from {monthName(meta.newFormFrom)}</span>}
+                  {k.note && <div className="muted small">{k.note}</div>}
                 </li>
               ))}
           </ul>

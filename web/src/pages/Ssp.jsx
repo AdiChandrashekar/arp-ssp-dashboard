@@ -3,7 +3,7 @@ import { applyFilters, applySpotFilters, fmt, groupBy, kpiRate, mean, monthLabel
 import { Card, DataTable, Empty, Section, StatCard, Tabs } from '../components/ui.jsx'
 import { Heatmap, LevelBar, LineChart, seqColor } from '../components/charts.jsx'
 
-const FORM_LABEL = { FM: 'FLN Maths', FH: 'FLN Hindi', G: 'Gr 4-8', O: 'Gr 1-3 other' }
+const FORM_LABEL = { FM: 'FLN Maths', FH: 'FLN Hindi', G: 'Gr 4-8', O: 'Gr 1-3 other', NF: 'FLN (Oct 26 form)', NG: 'Gr 4-8 (Oct 26 form)', NO: 'Gr 1-3 other (Oct 26 form)' }
 
 // What a school x month cell is coloured by.
 function metricOptions(data) {

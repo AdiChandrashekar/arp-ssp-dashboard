@@ -51,6 +51,8 @@ This keeps the programme districts and writes `data/spot/spot.csv.gz`, the commi
 
 To change the code: edit `apps-script/Code.js`, then run `clasp push` from `apps-script/`.
 
+**Form layouts.** The exporter and `etl/build.py` know two layouts: the 208-column form used until September 2026 and the 98-column form used from October 2026. A file that matches neither is skipped, and the script owner gets an email saying why. A skipped file is not retried until it changes on Drive. After adding support for a new layout, bump `SKIP_VERSION` in `Code.js` so the skipped files are retried once. A GitHub error (for example an expired token) ends the run without marking any file, so everything is tried again the next night.
+
 ### Running the build locally
 
 ```bash

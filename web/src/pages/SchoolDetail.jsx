@@ -3,7 +3,7 @@ import { allMonths, applyFilters, applySpotFilters, attendance, countBy, fmt, gr
 import { Card, DataTable, Empty, Pill, Section, StatCard } from '../components/ui.jsx'
 import { BarList, ColumnChart, Heatmap, LevelBar, SpotBadge, StackedShareChart } from '../components/charts.jsx'
 
-const FORM_LABEL = { FM: 'FLN Maths', FH: 'FLN Hindi', G: 'Gr 4-8', O: 'Gr 1-3 other' }
+const FORM_LABEL = { FM: 'FLN Maths', FH: 'FLN Hindi', G: 'Gr 4-8', O: 'Gr 1-3 other', NF: 'FLN (Oct 26 form)', NG: 'Gr 4-8 (Oct 26 form)', NO: 'Gr 1-3 other (Oct 26 form)' }
 
 export default function SchoolDetail({ data, filters, setFilters, nav, id }) {
   const school = data.schools[id]

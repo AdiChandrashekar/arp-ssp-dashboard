@@ -3,7 +3,7 @@ import { allMonths, applyFilters, countBy, fmt, groupBy, kpiRate, mean, mentorSu
 import { Card, DataTable, Empty, Pill, Section, StatCard, Tabs } from '../components/ui.jsx'
 import { BarList, Heatmap, LevelBar, LineChart, SpotBadge, MonthCalendar, StackedShareChart, yMaxWithTarget } from '../components/charts.jsx'
 
-const FORM_LABEL = { FM: 'FLN Maths', FH: 'FLN Hindi', G: 'Gr 4-8', O: 'Gr 1-3 other' }
+const FORM_LABEL = { FM: 'FLN Maths', FH: 'FLN Hindi', G: 'Gr 4-8', O: 'Gr 1-3 other', NF: 'FLN (Oct 26 form)', NG: 'Gr 4-8 (Oct 26 form)', NO: 'Gr 1-3 other (Oct 26 form)' }
 
 export default function MentorDetail({ data, filters, setFilters, nav, id, back }) {
   const mentor = data.mentors[id]

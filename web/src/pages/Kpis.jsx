@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { applyFilters, attendance, fmt, groupBy, inPeriod, kpiRate, monthShort, periodLabel, periodSelect } from '../data.js'
+import { applyFilters, attendance, fmt, groupBy, inPeriod, kpiRate, monthLabel, monthShort, periodLabel, periodSelect } from '../data.js'
 import { BarList, Heatmap } from '../components/charts.jsx'
 import { Card, Empty, StatCard, Tabs } from '../components/ui.jsx'
 
@@ -24,7 +24,11 @@ export default function Kpis({ data, filters, setFilters }) {
   }, [data, filters])
 
   const pl = periodLabel(filters)
-  const rates = kpis.map((k) => ({ k, r: kpiRate(m.inPeriod, data.kpiIndex[k.id]) }))
+  // The October 2026 form dropped some questions and added others: show only the KPIs asked in the period.
+  const allRates = kpis.map((k) => ({ k, r: kpiRate(m.inPeriod, data.kpiIndex[k.id]) }))
+  const rates = allRates.filter((x) => x.r.n > 0)
+  const notAsked = allRates.filter((x) => x.r.n === 0).map((x) => x.k)
+  const asked = rates.map((x) => x.k)
   const sorted = [...rates].sort((a, b) => (a.r.pct ?? 999) - (b.r.pct ?? 999))
   const weakest = sorted.filter((x) => x.r.n >= 20).slice(0, 3)
   const n = Math.max(0, ...rates.map((x) => x.r.n))
@@ -39,6 +43,12 @@ export default function Kpis({ data, filters, setFilters }) {
 
       <Tabs value={group} onChange={setGroup} tabs={GROUPS} />
       <p className="muted small">{note} Each KPI is the share of observations where the practice was seen, out of those where the question applied.</p>
+      {data.meta.newFormFrom && (
+        <p className="muted small">
+          From {monthLabel(data.meta.newFormFrom)} mentors use a new observation form. Some KPIs carry on, some stop and some start that month (see Definitions).
+          {notAsked.length > 0 && rates.length > 0 && ` Not asked in this period: ${notAsked.map((k) => k.label).join('; ')}.`}
+        </p>
+      )}
 
       {group === 'school' && (
         <div className="stats">
@@ -74,7 +84,7 @@ export default function Kpis({ data, filters, setFilters }) {
               <Heatmap
                 rowHeader="Block"
                 rows={data.blocks.filter((b) => m.byBlock.has(b)).map((b) => ({ key: b, label: b }))}
-                cols={kpis.map((k, i) => ({ key: k.id, label: `K${i + 1}` }))}
+                cols={asked.map((k, i) => ({ key: k.id, label: `K${i + 1}` }))}
                 cell={(b, kid) => {
                   const r = kpiRate(m.byBlock.get(b) || [], data.kpiIndex[kid])
                   return r.pct == null ? null : { value: r.pct, text: Math.round(r.pct), tip: `${b} · ${kpis.find((k) => k.id === kid).label}: ${fmt.pct(r.pct)} (n=${r.n})` }
@@ -83,7 +93,7 @@ export default function Kpis({ data, filters, setFilters }) {
                 legend={{ low: '0%', high: '100%' }}
               />
               <ol className="kpi-key">
-                {kpis.map((k) => (
+                {asked.map((k) => (
                   <li key={k.id}>{k.label}</li>
                 ))}
               </ol>

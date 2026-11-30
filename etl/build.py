@@ -76,6 +76,33 @@ COL = {
     "other12_marker": (204, "1. क्या शिक्षक पढ़ाने के लिए शिक्षण योजना"),
 }
 
+# The October 2026 form ("v2", 98 columns) shares columns 0-14 with the old
+# one and then asks a different set of questions. In the combined frame its
+# columns from 15 on sit at NEW + position, so the two layouts never collide.
+# Positions in COL2 and in the "N..." KPI columns below are file positions.
+NEW = 1000
+V2_COLUMNS = 98
+V2_FROM = "2026-10"
+COL2 = {
+    "teacher": (16, "शिक्षक का नाम"),
+    "stu_enr": (20, "विद्यालय में कुल नामांकित विद्यार्थियों"),
+    "stu_pres": (21, "विद्यालय में कुल उपस्थित विद्यार्थियों"),
+    "tch_pos": (22, "विद्यालय में कुल कार्यरत शिक्षकों"),
+    "tch_pres": (23, "विद्यालय में कुल उपस्थित शिक्षकों"),
+}
+SHARED_COLS = 15  # columns 0-14 are the same in both layouts
+
+
+def frame_pos(form_key, pos):
+    """Column in the combined frame for a KPI column given as a file position."""
+    return NEW + pos if form_key.startswith("N") and pos >= SHARED_COLS else pos
+
+
+def is_v2_header(headers):
+    return (len(headers) < 208 and len(headers) >= V2_COLUMNS
+            and norm(headers[16]).startswith(norm(COL2["teacher"][1])))
+
+
 SUBJECTS = {
     "हिन्दी": "Hindi",
     "गणित": "Maths",
@@ -124,21 +151,48 @@ def any_of(good, na_prefixes=()):
 TLM_RULE = any_of(["हाँ, शिक्षण योजना", "शिक्षक द्वारा निर्मित"], na_prefixes=["लागू नहीं"])
 NIPUN_TABLE_RULE = lambda v: None if v and v.startswith(norm("विभाग द्वारा")) else yes_no(v)  # noqa: E731
 
+
+def none_of(bad_prefix):
+    """1 unless the answer starts with bad_prefix ("none of the above" style)."""
+    bad_prefix = norm(bad_prefix)
+    return lambda v: None if v is None else (0 if v.startswith(bad_prefix) else 1)
+
+
+def no_is_good(v):
+    r = yes_no(v)
+    return None if r is None else 1 - r
+
+
+NONE_ABOVE = "उपर्युक्त में से कोई नहीं"
+# October 2026 form answers
+V2_TRACKER = starts("शिक्षक नियमित रूप से ट्रैकर भर रहे हैं तथा")
+V2_NIPUN_TABLE = starts("वर्तमान समय तक")
+V2_CATCHUP = starts("समूह A की पहचान हुई, catch-up lesson plan बनाया गया")  # identified, planned and taught
+V2_METHOD = none_of("कोई सुव्यवस्थित शैक्षणिक पद्धति नहीं")
+V2_TABLET = lambda v: None if v is None else (1 if v in YES else 0)  # noqa: E731  "no tablet" counts as not used
+V2_ICT = lambda v: None if v is None or v.startswith(norm("आई.सी.टी./स्मार्ट क्लास लैब स्थापित नहीं")) else yes_no(v)  # noqa: E731
+
+# Form keys: FM / FH / G = old form sections, "*" = every old-form visit;
+# NF = new form, Gr 1-3 Hindi & Maths; NG = new form, Gr 4-8; "N*" = every new-form visit.
+# `note` explains what changed for KPIs the October 2026 form asks differently.
+
 # KPI definitions. FLN KPIs are shared between the Maths and Hindi forms, each
 # reading its own column. `cols` maps form -> (column position, header prefix).
 KPIS = [
     # ---- FLN classroom (grades 1-3, Hindi & Maths) ----
     dict(id="guide_avail", group="fln", label="Teacher has the Sandarshika (guidebook)",
-         cols={"FM": (15, "अवलोकन के समय शिक्षक के पास संदर्शिका"), "FH": (61, "शिक्षक के पास कक्षा अवलोकन के दौरान संदर्शिका")},
+         cols={"FM": (15, "अवलोकन के समय शिक्षक के पास संदर्शिका"), "FH": (61, "शिक्षक के पास कक्षा अवलोकन के दौरान संदर्शिका"), "NF": (47, "क्या कक्षा अवलोकन के समय संदर्शिका उपलब्ध थी")},
          rule=yes_no),
     dict(id="guide_used", group="fln", label="Teacher referred to the Sandarshika while teaching",
-         cols={"FM": (42, "शिक्षण कार्य के दौरान शिक्षक ने संदर्शिका"), "FH": (129, "शिक्षण कार्य के दौरान शिक्षक द्वारा संदर्शिका")},
+         cols={"FM": (42, "शिक्षण कार्य के दौरान शिक्षक ने संदर्शिका"), "FH": (129, "शिक्षण कार्य के दौरान शिक्षक द्वारा संदर्शिका"), "NF": (48, "क्या शिक्षक द्वारा शिक्षण के दौरान संदर्शिका का संदर्भ")},
          rule=yes_no),
     dict(id="tlm", group="fln", label="TLM used (planned or teacher-made)",
-         cols={"FM": (43, "क्या शिक्षक द्वारा शिक्षण योजना में प्रस्तावित"), "FH": (130, "क्या शिक्षक द्वारा शिक्षण योजना में प्रस्तावित")},
-         rule=TLM_RULE),
+         cols={"FM": (43, "क्या शिक्षक द्वारा शिक्षण योजना में प्रस्तावित"), "FH": (130, "क्या शिक्षक द्वारा शिक्षण योजना में प्रस्तावित"),
+               "NF": (52, "क्या शिक्षक द्वारा अवधारणाओं/प्रक्रियाओं के शिक्षण हेतु TLM")},
+         rule=TLM_RULE, rules={"NF": none_of(NONE_ABOVE)},
+         note="From Oct 2026: any TLM, print-rich, teacher-made material or maths kit used."),
     dict(id="peer", group="fln", label="Peer learning in pairs / small groups",
-         cols={"FM": (46, "शिक्षक द्वारा अवधारणा पर बच्चों की समझ"), "FH": (133, "शिक्षक द्वारा अवधारणा पर बच्चों की समझ")},
+         cols={"FM": (46, "शिक्षक द्वारा अवधारणा पर बच्चों की समझ"), "FH": (133, "शिक्षक द्वारा अवधारणा पर बच्चों की समझ"), "NF": (54, "क्या कक्षा में जोड़ी या छोटे समूह में")},
          rule=yes_no),
     dict(id="particip", group="fln", label="Most children (>70%) participating",
          cols={"FM": (48, "शिक्षक द्वारा कराई जा रही गतिविधि में"), "FH": (135, "शिक्षक द्वारा कराई जा रही गतिविधि में")},
@@ -147,14 +201,20 @@ KPIS = [
          cols={"FM": (47, "क्या अवलोकित कक्षा के शिक्षक द्वारा शिक्षक डायरी"), "FH": (134, "क्या अवलोकित कक्षा के शिक्षक द्वारा शिक्षक डायरी")},
          rule=yes_no),
     dict(id="tracker", group="fln", label="Weekly assessment tracker filled & groups A/B formed",
-         cols={"FM": (49, "शिक्षक साप्ताहिक आकलन ट्रैकर"), "FH": (137, "शिक्षक साप्ताहिक आकलन ट्रैकर")},
-         rule=starts("1.")),
+         cols={"FM": (49, "शिक्षक साप्ताहिक आकलन ट्रैकर"), "FH": (137, "शिक्षक साप्ताहिक आकलन ट्रैकर"),
+               "NF": (59, "शिक्षक साप्ताहिक आकलन ट्रैकर")},
+         rule=starts("1."), rules={"NF": V2_TRACKER}),
     dict(id="nipun_table", group="fln", label="NIPUN Talika updated",
-         cols={"FM": (50, "क्या शिक्षक ने बच्चों के अधिगम स्तर"), "FH": (136, "क्या शिक्षक बच्चों के अधिगम स्तर")},
-         rule=NIPUN_TABLE_RULE),
-    dict(id="remedial", group="fln", label="Remedial teaching done with Group A",
-         cols={"FM": (51, "पिछले सप्ताह शिक्षक ने सभी बच्चों"), "FH": (138, "पिछले कार्यदिवस में शिक्षक ने समूह A")},
-         rule=lambda v: None if v is None else (1 if v in YES else 0)),  # "partial" counts as not done
+         cols={"FM": (50, "क्या शिक्षक ने बच्चों के अधिगम स्तर"), "FH": (136, "क्या शिक्षक बच्चों के अधिगम स्तर"),
+               "NF": (58, "क्या शिक्षक द्वारा विद्यार्थियों के अधिगम स्तर के अनुसार 'निपुण तालिका'")},
+         rule=NIPUN_TABLE_RULE, rules={"NF": V2_NIPUN_TABLE},
+         note="From Oct 2026: every child entered at their current level. A table that is blank, missing or out of date counts as not updated."),
+    dict(id="remedial", group="fln", label="Remedial / catch-up teaching done with Group A",
+         cols={"FM": (51, "पिछले सप्ताह शिक्षक ने सभी बच्चों"), "FH": (138, "पिछले कार्यदिवस में शिक्षक ने समूह A"),
+               "NF": (61, "पिछले कार्यदिवस में शिक्षक ने समूह A")},
+         rule=lambda v: None if v is None else (1 if v in YES else 0),  # "partial" counts as not done
+         rules={"NF": V2_CATCHUP},
+         note="From Oct 2026: Group A identified, a catch-up plan made and taught. Catch-up with no evidence counts as not done."),
     dict(id="wb_avail", group="fln", label="Most children have the workbook",
          cols={"FM": (52, "कक्षा में अधिकांश बच्चों के पास कार्यपुस्तिका"), "FH": (139, "कक्षा में अधिकांश बच्चों के पास कार्यपुस्तिका")},
          rule=yes_no),
@@ -167,8 +227,17 @@ KPIS = [
     dict(id="fluency", group="fln", label="Oral reading fluency recorded for all children (Hindi)",
          cols={"FH": (143, "क्या पिछले 1 सप्ताह में शिक्षक द्वारा बच्चों की कार्यपुस्तिका के भाग 2")},
          rule=starts("हाँ")),
+    dict(id="safe_env", group="fln", label="Classroom made comfortable, safe and positive before teaching",
+         cols={"NF": (45, "क्या शिक्षक द्वारा शिक्षण के पूर्व कक्षा के वातावरण")}, rule=yes_no),
+    dict(id="engaged", group="fln", label="Children engaged: interested and asking questions",
+         cols={"NF": (46, "क्या कक्षा का वातावरण सहभागितापूर्ण है")}, rule=yes_no),
+    dict(id="method", group="fln", label="A structured teaching method used",
+         cols={"NF": (49, "शिक्षण के दौरान शिक्षक द्वारा किस शैक्षणिक पद्धति")}, rule=V2_METHOD,
+         note="The Sandarshika plan, the Sandarshika as a reference, or the teacher's own plan all count. \"No structured method\" does not."),
+    dict(id="catchup_plan", group="fln", label="Teacher made their own catch-up teaching plan",
+         cols={"NF": (60, "क्या समेकन/catch up शिक्षण कार्य के लिए शिक्षक स्वयं से")}, rule=yes_no),
     dict(id="feedback", group="fln", label="Mentor held feedback session with teacher",
-         cols={"FM": (57, "क्या आपने शिक्षक (जिनकी कक्षा का आपने अवलोकन किया है) के साथ फीडबैक"), "FH": (145, "क्या आपने शिक्षक (जिनकी कक्षा का आपने अवलोकन किया है) के साथ फीडबैक")},
+         cols={"FM": (57, "क्या आपने शिक्षक (जिनकी कक्षा का आपने अवलोकन किया है) के साथ फीडबैक"), "FH": (145, "क्या आपने शिक्षक (जिनकी कक्षा का आपने अवलोकन किया है) के साथ फीडबैक"), "NF": (65, "क्या आपने शिक्षक (जिनकी कक्षा का आपने अवलोकन किया है) को उनकी")},
          rule=yes_no),
     # ---- Grades 4-8 classroom ----
     dict(id="lp_ready", group="upper", label="Lesson plan prepared for today",
@@ -178,30 +247,76 @@ KPIS = [
     dict(id="lp_lo", group="upper", label="Learning outcomes stated in plan",
          cols={"G": (187, "1.2 क्या शिक्षण योजना में लर्निंग")}, rule=yes_no),
     dict(id="g_tlm", group="upper", label="TLM used during teaching",
-         cols={"G": (188, "1.3 क्या शिक्षण-अधिगम सामग्री")}, rule=yes_no),
+         cols={"G": (188, "1.3 क्या शिक्षण-अधिगम सामग्री"), "NG": (52, "क्या शिक्षक द्वारा अवधारणाओं/प्रक्रियाओं के शिक्षण हेतु TLM")},
+         rule=yes_no, rules={"NG": none_of(NONE_ABOVE)},
+         note="From Oct 2026: any TLM, print-rich, teacher-made material or maths kit used."),
     dict(id="prior", group="upper", label="Teacher checked prior knowledge",
          cols={"G": (189, "2. क्या शिक्षक पढ़ाए जा रहे")}, rule=yes_no),
     dict(id="activity", group="upper", label="Effective methods / activity-based teaching",
          cols={"G": (192, "4. क्या शिक्षक द्वारा प्रभावी")}, rule=yes_no),
     dict(id="group_work", group="upper", label="Group work with children",
-         cols={"G": (194, "5. क्या शिक्षक द्वारा बच्चों के साथ समूह")}, rule=yes_no),
+         cols={"G": (194, "5. क्या शिक्षक द्वारा बच्चों के साथ समूह"), "NG": (54, "क्या कक्षा में जोड़ी या छोटे समूह में")}, rule=yes_no),
     dict(id="equal_opp", group="upper", label="Equal opportunity for all children",
          cols={"G": (196, "6. क्या शिक्षक सभी बच्चों को")}, rule=yes_no),
     dict(id="check_und", group="upper", label="Teacher checks understanding during class",
          cols={"G": (198, "7. क्या शिक्षक बीच-बीच में")}, rule=yes_no),
     dict(id="learn_level", group="upper", label="Teacher assesses current learning level",
          cols={"G": (202, "9. क्या शिक्षक द्वारा बच्चों के वर्तमान")}, rule=yes_no),
+    dict(id="g_safe_env", group="upper", label="Classroom made comfortable, safe and positive before teaching",
+         cols={"NG": (45, "क्या शिक्षक द्वारा शिक्षण के पूर्व कक्षा के वातावरण")}, rule=yes_no),
+    dict(id="g_engaged", group="upper", label="Children engaged: interested and asking questions",
+         cols={"NG": (46, "क्या कक्षा का वातावरण सहभागितापूर्ण है")}, rule=yes_no),
+    dict(id="g_method", group="upper", label="A structured teaching method used",
+         cols={"NG": (49, "शिक्षण के दौरान शिक्षक द्वारा किस शैक्षणिक पद्धति")}, rule=V2_METHOD,
+         note="The Sandarshika plan, the Sandarshika as a reference, or the teacher's own plan all count. \"No structured method\" does not."),
+    dict(id="g_tracker", group="upper", label="Weekly assessment tracker filled & groups A/B formed",
+         cols={"NG": (59, "शिक्षक साप्ताहिक आकलन ट्रैकर")}, rule=V2_TRACKER),
+    dict(id="g_catchup", group="upper", label="Catch-up teaching done with Group A",
+         cols={"NG": (61, "पिछले कार्यदिवस में शिक्षक ने समूह A")}, rule=V2_CATCHUP,
+         note="Group A identified, a catch-up plan made and taught. Catch-up with no evidence counts as not done."),
     # ---- School level (every visit) ----
     dict(id="library", group="school", label="Active library in school",
-         cols={"*": (174, "क्या विद्यालय में सक्रिय पुस्तकालय")}, rule=yes_no),
+         cols={"*": (174, "क्या विद्यालय में सक्रिय पुस्तकालय"), "N*": (62, "क्या वि")}, rule=yes_no),
     dict(id="timetable", group="school", label="Timetable available and followed",
-         cols={"*": (183, "क्या विद्यालय में समय सारणी")}, rule=starts("विद्यालय में समय सारणी उपलब्ध है और")),
+         cols={"*": (183, "क्या विद्यालय में समय सारणी"), "N*": (35, "क्या विद्यालय में समय-सारिणी प्रदर्शित है")},
+         rule=starts("विद्यालय में समय सारणी उपलब्ध है और"), rules={"N*": yes_no},
+         note="From Oct 2026 the form asks only whether the timetable is displayed."),
     dict(id="syllabus", group="school", label="Monthly syllabus completed (observed class)",
          cols={"*": (184, "क्या पाठ्यपुस्तक के आधार पर मासिक")}, rule=yes_no),
     dict(id="sports", group="school", label="Sports material in use",
-         cols={"*": (179, "क्या विद्यालय में छात्रों द्वारा खेल कूद")}, rule=yes_no),
+         cols={"*": (179, "क्या विद्यालय में छात्रों द्वारा खेल कूद"), "N*": (43, "क्या बच्चे नियमित रूप से खेल गतिविधियों")}, rule=yes_no,
+         note="From Oct 2026: children take part in sports regularly."),
     dict(id="eco_club", group="school", label="Eco & Youth Club formed",
          cols={"*": (180, "क्या विद्यालय में 'इको व यूथ क्लब'")}, rule=yes_no),
+    dict(id="udise_ok", group="school", label="UDISE+ data matches the school",
+         cols={"N*": (24, "क्या UDISE+ में दर्ज विद्यालय")}, rule=yes_no),
+    dict(id="books", group="school", label="All children have textbooks and workbooks",
+         cols={"N*": (27, "क्या समस्त विद्यार्थियों को पाठ्यपुस्तकें")}, rule=yes_no),
+    dict(id="dbt", group="school", label="DBT received and uniforms bought for all children",
+         cols={"N*": (29, "क्या 100% विद्यार्थियों को DBT")}, rule=yes_no),
+    dict(id="poster", group="school", label="NIPUN Lakshya posters up in classes 1-5",
+         cols={"N*": (31, "क्या कक्षा 1-5 में A2 आकार")}, rule=yes_no),
+    dict(id="hpc", group="school", label="Holistic Progress Cards (HPC) filled and shared",
+         cols={"N*": (32, "क्या शिक्षकों द्वारा समस्त विद्यार्थियों का समग्र प्रगति पत्र")}, rule=yes_no),
+    dict(id="calendar", group="school", label="Academic calendar followed",
+         cols={"N*": (33, "क्या विद्यालय में शैक्षिक कैलेंडर")}, rule=yes_no),
+    dict(id="class_wise", group="school", label="Teaching organised class by class",
+         cols={"N*": (36, "क्या कक्षा विभाजन के अनुसार")}, rule=yes_no),
+    dict(id="own_room", group="school", label="Each class taught in its own room",
+         cols={"N*": (37, "क्या इस विद्यालय में एक ही कक्ष में")}, rule=no_is_good,
+         note="The form asks whether more than one class shares a room; \"no\" counts here."),
+    dict(id="tablet", group="school", label="Teacher uses the tablet for teaching",
+         cols={"N*": (39, "क्या शिक्षक द्वारा शिक्षण कार्य में टैबलेट")}, rule=V2_TABLET,
+         note="\"No tablet available\" counts as not used."),
+    dict(id="lib_home", group="school", label="Children take library books home",
+         cols={"N*": (64, "क्या विद्यार्थियों को पुस्तकालय की पुस्तकें घर")}, rule=yes_no),
+    dict(id="ict", group="school", label="ICT / smart-class lab running (Gr 6-8 visits)",
+         cols={"N*": (83, "क्या आई.सी.टी./स्मार्ट क्लास लैब")}, rule=V2_ICT,
+         note="Asked on Grade 6-8 visits. Schools with no lab are left out."),
+    dict(id="bagless", group="school", label="10 bagless days completed (Gr 6-8 visits)",
+         cols={"N*": (87, "क्या विद्यालय में 10 बैगलेस डेज")}, rule=yes_no),
+    dict(id="stem", group="school", label="STEM kit in use (Gr 6-8 visits)",
+         cols={"N*": (88, "क्या विद्यालय में STEM किट")}, rule=yes_no),
 ]
 
 # KPIs left out of the composite practice scores. Feedback is a mentor action,
@@ -241,8 +356,12 @@ def parse_minutes(s):
     return round(int(m.group(1)) + int(m.group(2) or 0) / 60, 1)
 
 
-def check_headers(headers, fname):
-    specs = list(COL.values()) + [c for k in KPIS for c in k["cols"].values()]
+def check_headers(headers, fname, layout="1"):
+    if layout == "1":
+        specs = list(COL.values()) + [c for k in KPIS for f, c in k["cols"].items() if not f.startswith("N")]
+    else:
+        specs = ([c for c in COL.values() if c[0] < SHARED_COLS] + list(COL2.values())
+                 + [c for k in KPIS for f, c in k["cols"].items() if f.startswith("N")])
     for pos, prefix in specs:
         h = norm(headers[pos])
         if not h.startswith(norm(prefix)):
@@ -484,11 +603,12 @@ def read_exports(raw_dir):
             continue
         headers = list(d.iloc[0])
         # One bad file shouldn't block the whole dashboard: skip it, loudly.
+        layout = "2" if is_v2_header(headers) else "1"
         try:
             if all(str(h).strip() == f"col_{i}" for i, h in enumerate(headers[:208])):
                 check_content(d, name)  # 2025 backfill files have placeholder headers
             else:
-                check_headers(headers, name)
+                check_headers(headers, name, layout)
             # Every file needs school codes; an empty UDISE column would merge all rows into one school.
             u = d.iloc[1:, COL["udise"][0]].astype(str).str.strip()
             if (u.str.match(r"\d{10,11}$")).mean() < 0.95:
@@ -497,9 +617,19 @@ def read_exports(raw_dir):
             print(f"  WARNING: skipping {e}")
             skipped.append(dict(file=name, reason=str(e)))
             continue
-        frames.append(d.iloc[1:, :208].reset_index(drop=True))
+        if layout == "2":
+            part = d.iloc[1:, :V2_COLUMNS].rename(columns=lambda c: c if c < SHARED_COLS else NEW + c)
+            # The new form writes "N/A" for questions that didn't apply.
+            later = [c for c in part.columns if c >= NEW]
+            part[later] = part[later].mask(part[later].apply(lambda s: s.astype(str).str.strip().eq("N/A")))
+        else:
+            part = d.iloc[1:, :208]
+        part = part.reset_index(drop=True)
+        part["_layout"] = layout
+        frames.append(part)
     raw = pd.concat(frames, ignore_index=True)
-    print(f"  read {len(files) - len(skipped)} of {len(files)} files, {len(raw)} rows")
+    n2 = int(raw["_layout"].eq("2").sum())
+    print(f"  read {len(files) - len(skipped)} of {len(files)} files, {len(raw)} rows ({n2} on the Oct 2026 form)")
     raw = raw.map(clean_str)
     return raw.astype(object).where(raw.notna(), None), skipped  # blanks as None, not NaN
 
@@ -583,8 +713,13 @@ def match_adopting_arps(schools, mentors, visit_udise, visit_mentor):
 def build_district(raw, tracked):
     """One district's visits + its tracker schools -> the district payload."""
 
+    v2 = raw["_layout"].eq("2")
+
     def col(key):
-        return raw[COL[key][0]]
+        s = raw[COL[key][0]]
+        if key in COL2:
+            s = s.where(~v2, raw[NEW + COL2[key][0]])
+        return s
 
     # Monthly exports can repeat rows at month boundaries; drop exact duplicates (ignoring S.No.).
     raw = raw.drop_duplicates(subset=[c for c in raw.columns if c != 0]).reset_index(drop=True)
@@ -601,6 +736,11 @@ def build_district(raw, tracked):
     grade_num = col("grade").str.extract(r"(\d)")[0].astype("float")
     general = form.eq("O") & raw[COL["other12_marker"][0]].isna() & grade_num.ge(3)
     form[general] = "G"
+    # October 2026 form: one checklist for every class; split it the same way the old sections were.
+    fln_subject = col("subject").isin(["हिन्दी", "गणित"])
+    form[v2] = "NO"
+    form[v2 & grade_num.le(3) & fln_subject] = "NF"
+    form[v2 & grade_num.ge(4)] = "NG"
 
     # ---- Mentors: keyed by mobile number (names are spelled inconsistently) ----
     mob = col("mobile").fillna("unknown")
@@ -653,13 +793,17 @@ def build_district(raw, tracked):
     for k in KPIS:
         vals = pd.Series([None] * len(raw), index=raw.index, dtype="object")
         for f_key, (pos, _) in k["cols"].items():
-            mask = pd.Series(True, index=raw.index) if f_key == "*" else form.eq(f_key)
-            vals[mask] = raw.loc[mask, pos].map(lambda v: k["rule"](None if pd.isna(v) else v))
+            mask = ~v2 if f_key == "*" else v2 if f_key == "N*" else form.eq(f_key)
+            rule = k.get("rules", {}).get(f_key, k["rule"])
+            vals[mask] = raw.loc[mask, frame_pos(f_key, pos)].map(lambda v: rule(None if pd.isna(v) else v))
         kpi_vals[k["id"]] = vals
 
     subj_codes = list(SUBJECTS.values())
     # Sorted, so the output doesn't depend on the order files were read in.
-    teachers = sorted({title(t) for t in col("teacher").dropna()})
+    teacher_col = col("teacher")
+    counts = {c: col(c) if c in COL2 else raw[COL[c][0]].where(~v2, None) for c in
+              ["cls_enr", "cls_pres", "stu_enr", "stu_pres", "tch_pos", "tch_pres", "cwsn_enr", "cwsn_pres"]}
+    teachers = sorted({title(t) for t in teacher_col.dropna()})
     teacher_id = {t: i for i, t in enumerate(teachers)}
     visits = []
     for idx in raw.index:
@@ -667,7 +811,7 @@ def build_district(raw, tracked):
             continue
         g = grade_num[idx]
         subj = SUBJECTS.get(raw.at[idx, COL["subject"][0]])
-        tname = raw.at[idx, COL["teacher"][0]]
+        tname = teacher_col[idx]
         if tname:
             tname = title(tname)
         kpi_str = "".join(kpi_char(kpi_vals[k["id"]][idx]) for k in KPIS)
@@ -680,7 +824,7 @@ def build_district(raw, tracked):
             None if subj is None else subj_codes.index(subj),
             form[idx],
             parse_minutes(raw.at[idx, COL["time"][0]]),
-        ] + [to_int(raw.at[idx, COL[c][0]]) for c in
+        ] + [to_int(counts[c][idx]) for c in
              ["cls_enr", "cls_pres", "stu_enr", "stu_pres", "tch_pos", "tch_pres", "cwsn_enr", "cwsn_pres"]] + [
             teacher_id[tname] if tname else None,
             kpi_str,
@@ -769,9 +913,13 @@ def main():
             arpMonthlyTarget=30,
             sspFrom="2026-04",
             subjects=list(SUBJECTS.values()),
-            forms={"FM": "FLN Maths (Gr 1-3)", "FH": "FLN Hindi (Gr 1-3)", "G": "Grades 4-8", "O": "Gr 1-3 other subjects"},
+            forms={"FM": "FLN Maths (Gr 1-3)", "FH": "FLN Hindi (Gr 1-3)", "G": "Grades 4-8", "O": "Gr 1-3 other subjects",
+                   "NF": "FLN Gr 1-3 (Oct 2026 form)", "NG": "Grades 4-8 (Oct 2026 form)", "NO": "Gr 1-3 other (Oct 2026 form)"},
+            newFormFrom=V2_FROM,
             kpis=[dict(id=k["id"], group=k["group"], label=k["label"], forms=list(k["cols"].keys()),
-                       inScore=k["group"] in ("fln", "upper") and k["id"] not in SCORE_EXCLUDE) for k in KPIS],
+                       inScore=k["group"] in ("fln", "upper") and k["id"] not in SCORE_EXCLUDE,
+                       old=any(not f.startswith("N") for f in k["cols"]), new=any(f.startswith("N") for f in k["cols"]),
+                       **({"note": k["note"]} if k.get("note") else {})) for k in KPIS],
             visitFields=VISIT_FIELDS,
             spotFields=SPOT_FIELDS,
             spotFrom=built["spot"][0][0] if built["spot"] else None,

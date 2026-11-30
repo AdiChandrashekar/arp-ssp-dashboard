@@ -26,30 +26,68 @@ const CONFIG = {
   REDACT_TEACHER_NAMES: false,
 }
 
-// Columns with personal data, with the start of the header each must have.
-// A file whose headers don't match is skipped, never exported unredacted.
-const REDACT = [
-  [53, 'यदि हाँ, तो किन्हीं 5 बच्चों'], // five students' names (FLN Maths)
-  [56, '5 random students'],
-  [59, 'ऐसे दो मुख्य सुधार के क्षेत्र'], // free-text remarks
-  [60, 'आज HM एवं सभी शिक्षकों'],
-  [81, 'शिक्षक बच्चों के साथ क्या कार्य कर रहे हैं'],
-  [107, 'शिक्षक बच्चों के साथ क्या कार्य कर रहे हैं'],
-  [128, 'शिक्षक द्वारा बच्चों के साथ क्या कार्य किया जा रहा है'],
-  [140, 'यदि हाँ, तो किन्हीं 5 बच्चों'], // five students' names (FLN Hindi)
-  [144, '5 random students'],
-  [147, 'ऐसे दो मुख्य सुधार के क्षेत्र'],
-  [148, 'आज HM एवं सभी शिक्षकों'],
-  [150, 'शिक्षक का मानव संपदा कोड'], // teacher HRMS code
-  [152, 'शिक्षक का मोबाइल नंबर'], // teacher mobile
-  [175, 'पिछले विज़िट के दौरान दिए गए सुझावों'],
+// Each export layout: its column count, and the columns with personal data,
+// with the start of the header each must have. A file must match one layout
+// exactly or it is skipped, never exported unredacted.
+const LAYOUTS = [
+  {
+    // Jan 2025 - Sep 2026: separate FLN Maths, FLN Hindi and Grades 4-8 sections.
+    name: 'v1',
+    columns: 208,
+    mentorMobile: [8, 'Mobile No'], // replaced by a salted hash: the dashboard's mentor ID
+    teacherName: [149, 'शिक्षक का नाम'],
+    redact: [
+      [53, 'यदि हाँ, तो किन्हीं 5 बच्चों'], // five students' names (FLN Maths)
+      [56, '5 random students'],
+      [59, 'ऐसे दो मुख्य सुधार के क्षेत्र'], // free-text remarks
+      [60, 'आज HM एवं सभी शिक्षकों'],
+      [81, 'शिक्षक बच्चों के साथ क्या कार्य कर रहे हैं'],
+      [107, 'शिक्षक बच्चों के साथ क्या कार्य कर रहे हैं'],
+      [128, 'शिक्षक द्वारा बच्चों के साथ क्या कार्य किया जा रहा है'],
+      [140, 'यदि हाँ, तो किन्हीं 5 बच्चों'], // five students' names (FLN Hindi)
+      [144, '5 random students'],
+      [147, 'ऐसे दो मुख्य सुधार के क्षेत्र'],
+      [148, 'आज HM एवं सभी शिक्षकों'],
+      [150, 'शिक्षक का मानव संपदा कोड'], // teacher HRMS code
+      [152, 'शिक्षक का मोबाइल नंबर'], // teacher mobile
+      [175, 'पिछले विज़िट के दौरान दिए गए सुझावों'],
+    ],
+  },
+  {
+    // Oct 2026 onwards: one 98-column form for every grade and subject.
+    name: 'v2',
+    columns: 98,
+    mentorMobile: [8, 'Mobile No'],
+    teacherName: [16, 'शिक्षक का नाम'],
+    redact: [
+      [15, 'विवरण भरें'], // "other subject" details
+      [17, 'शिक्षक का मानव संपदा कोड'], // teacher HRMS code
+      [19, 'शिक्षक का मोबाइल नंबर'], // teacher mobile
+      [25, 'विवरण भरें'], // free-text details and remarks from here on
+      [26, 'पिछले विजिट के दौरान दिए गए सुझावों'],
+      [28, 'विवरण भरें'],
+      [30, 'विवरण भरें'],
+      [41, 'विवरण भरें'],
+      [51, 'कृपया बताइए कि कौन-सी शिक्षण सामग्री'],
+      [66, 'कृपया शिक्षक को बताई गई'],
+      [67, 'कृपया ऐसे दो मुख्य सुधार के क्षेत्र'],
+      [69, 'आज HM एवं सभी शिक्षकों'],
+      [70, 'इस विद्यालय के ग्रेड competency'],
+      [71, 'इस अवरोध के समाधान'],
+      [72, 'क्या शिक्षक द्वारा ऐसी कोई उत्कृष्ट'],
+      [75, 'कायाकल्प के 19 आधारभूत'],
+      [82, 'विवरण भरें'],
+      [86, 'विवरण भरें'],
+      [96, 'कृपया स्पष्ट करे'],
+    ],
+  },
 ]
-const MENTOR_MOBILE_COL = [8, 'Mobile No'] // replaced by a salted hash: the dashboard's mentor ID
-const TEACHER_NAME_COL = [149, 'शिक्षक का नाम']
-const EXPECTED_COLUMNS = 208
 const UDISE_COL = 5
 // Bump when the export logic changes: files exported by an older version are re-exported.
 const EXPORT_VERSION = 2
+// Bump when a change could fix files that were skipped (e.g. support for a new layout):
+// skipped files are retried once under the new value. Already-exported files are left alone.
+const SKIP_VERSION = 3
 
 // ---------------------------------------------------------------- entry points
 
@@ -77,25 +115,33 @@ function runExport() {
     console.log(`${todo.length} file(s) to export`)
     const done = []
     const entries = []
+    const newlySkipped = []
     let attempted = 0
     for (const item of todo) {
       if (Date.now() - started > CONFIG.TIME_BUDGET_MS) break
       attempted++
+      let gz
       try {
-        const gz = exportFile_(item.file)
-        const blobSha = github_('post', '/git/blobs', { content: Utilities.base64Encode(gz.getBytes()), encoding: 'base64' }).sha
-        entries.push({ path: `${CONFIG.EXPORT_DIR}/${item.month}/${item.district}.csv.gz`, mode: '100644', type: 'blob', sha: blobSha })
-        done.push(item)
-        console.log(`exported ${item.month}/${item.district}`)
+        gz = exportFile_(item.file)
       } catch (e) {
         console.error(`skipped ${item.month}/${item.district}: ${e.message}`)
-        // Don't retry until the file changes (or resetState()); status() lists these.
+        // A problem with the file itself: don't retry until the file changes (or SKIP_VERSION
+        // is bumped, or resetState()). status() lists these and the owner gets an email.
         PropertiesService.getScriptProperties().setProperty(
           `x_${item.file.getId()}`,
-          JSON.stringify({ v: EXPORT_VERSION, t: item.file.getLastUpdated().getTime(), what: `${item.month}/${item.district}`, why: e.message.slice(0, 300) }),
+          JSON.stringify({ v: SKIP_VERSION, t: item.file.getLastUpdated().getTime(), what: `${item.month}/${item.district}`, why: e.message.slice(0, 300) }),
         )
+        newlySkipped.push(`${item.month}/${item.district}: ${e.message.slice(0, 300)}`)
+        continue
       }
+      // A GitHub error (expired token, outage) is not the file's fault: let it end the run,
+      // so every file is tried again the next night.
+      const blobSha = github_('post', '/git/blobs', { content: Utilities.base64Encode(gz.getBytes()), encoding: 'base64' }).sha
+      entries.push({ path: `${CONFIG.EXPORT_DIR}/${item.month}/${item.district}.csv.gz`, mode: '100644', type: 'blob', sha: blobSha })
+      done.push(item)
+      console.log(`exported ${item.month}/${item.district}`)
     }
+    if (newlySkipped.length) notifySkipped_(newlySkipped)
     if (entries.length) {
       commit_(entries, `Data export: ${entries.length} file(s) (${done.map((d) => `${d.month}/${d.district}`).slice(0, 6).join(', ')}${done.length > 6 ? ', …' : ''})`)
       const props = PropertiesService.getScriptProperties()
@@ -174,7 +220,7 @@ function findChangedFiles_() {
         const [ver, when] = (props.getProperty(`f_${file.getId()}`) || '').split(':')
         if (when && Number(ver) === EXPORT_VERSION && Number(when) >= updated) continue
         const failed = props.getProperty(`x_${file.getId()}`)
-        if (failed && JSON.parse(failed).v === EXPORT_VERSION && JSON.parse(failed).t >= updated) continue
+        if (failed && JSON.parse(failed).v === SKIP_VERSION && JSON.parse(failed).t >= updated) continue
         out.push({ file, month, district })
       }
     }
@@ -226,7 +272,7 @@ function norm_(s) {
 
 /** Some exports (the 2025 backfill) have placeholder headers "col_0" ... "col_207". */
 function isPlaceholderHeader_(header) {
-  return header.slice(0, EXPECTED_COLUMNS).every((h, i) => h === `col_${i}`)
+  return header.length >= LAYOUTS[0].columns && header.slice(0, LAYOUTS[0].columns).every((h, i) => h === `col_${i}`)
 }
 
 /**
@@ -258,47 +304,77 @@ function validateByContent_(values, name) {
  * UDISE codes are skipped: UP codes start "09", and when the leading zero is lost
  * ("9150202302") they look exactly like a mobile number.
  */
-function phoneLikeColumns_(values) {
+function phoneLikeColumns_(values, layout) {
   const rows = values.slice(1, 301)
   const out = []
-  for (let c = 0; c < EXPECTED_COLUMNS; c++) {
-    if (c === MENTOR_MOBILE_COL[0] || c === UDISE_COL) continue
+  for (let c = 0; c < layout.columns; c++) {
+    if (c === layout.mentorMobile[0] || c === UDISE_COL) continue
     const vals = rows.map((r) => String(r[c] ?? '').trim()).filter(Boolean)
     if (vals.length >= 5 && vals.filter((v) => /^[6-9]\d{9}$/.test(v)).length / vals.length >= 0.5) out.push(c)
   }
   return out
 }
 
+function checksFor_(layout) {
+  return [...layout.redact, layout.mentorMobile, ...(CONFIG.REDACT_TEACHER_NAMES ? [layout.teacherName] : [])]
+}
+
+/** The layout whose column count and checked headers this file matches, or an error saying why none does. */
+function detectLayout_(header, name) {
+  if (isPlaceholderHeader_(header)) return LAYOUTS[0]
+  const reasons = []
+  for (const layout of LAYOUTS) {
+    // v1 files sometimes carry trailing empty columns; v2 must match exactly.
+    const sizeOk = layout === LAYOUTS[0] ? header.length >= layout.columns : header.length === layout.columns
+    if (!sizeOk) {
+      reasons.push(`${layout.name}: ${header.length} columns, expected ${layout.columns}`)
+      continue
+    }
+    const bad = checksFor_(layout).find(([col, prefix]) => !String(header[col] ?? '').startsWith(norm_(prefix)))
+    if (!bad) return layout
+    reasons.push(`${layout.name}: column ${bad[0]} is "${String(header[bad[0]] ?? '').slice(0, 50)}", expected "${bad[1]}"`)
+  }
+  throw new Error(`${name}: layout changed, not exporting (${reasons.join('; ')})`)
+}
+
 function redact_(values, name) {
   if (!values.length) throw new Error('empty sheet')
   const header = values[0].map(norm_)
-  if (header.length < EXPECTED_COLUMNS) throw new Error(`${name}: ${header.length} columns, expected ${EXPECTED_COLUMNS}`)
-  const checks = [...REDACT, MENTOR_MOBILE_COL, ...(CONFIG.REDACT_TEACHER_NAMES ? [TEACHER_NAME_COL] : [])]
-  if (isPlaceholderHeader_(header)) {
-    validateByContent_(values, name)
-  } else {
-    for (const [col, prefix] of checks) {
-      if (!header[col].startsWith(norm_(prefix))) {
-        throw new Error(`${name}: column ${col} is "${header[col].slice(0, 50)}", expected "${prefix}" - layout changed, not exporting`)
-      }
-    }
-  }
-  const blank = new Set(checks.map(([c]) => c).filter((c) => c !== MENTOR_MOBILE_COL[0]))
+  const layout = detectLayout_(header, name)
+  if (isPlaceholderHeader_(header)) validateByContent_(values, name)
+  const checks = checksFor_(layout)
+  const mobileCol = layout.mentorMobile[0]
+  const blank = new Set(checks.map(([c]) => c).filter((c) => c !== mobileCol))
   // Belt and braces: any other column that is named, or looks like, a phone number or HRMS code.
-  header.forEach((h, c) => {
-    if (c !== MENTOR_MOBILE_COL[0] && (/mobile|phone/i.test(h) || h.includes('मोबाइल') || h.includes('मानव संपदा'))) blank.add(c)
+  header.slice(0, layout.columns).forEach((h, c) => {
+    if (c !== mobileCol && (/mobile|phone/i.test(h) || h.includes('मोबाइल') || h.includes('मानव संपदा'))) blank.add(c)
   })
-  phoneLikeColumns_(values).forEach((c) => blank.add(c))
+  phoneLikeColumns_(values, layout).forEach((c) => blank.add(c))
   const salt = PropertiesService.getScriptProperties().getProperty('HASH_SALT')
   if (!salt) throw new Error('HASH_SALT missing - run setup()')
   return values.map((row, i) => {
-    if (i === 0) return row.slice(0, EXPECTED_COLUMNS)
-    const out = row.slice(0, EXPECTED_COLUMNS)
+    if (i === 0) return row.slice(0, layout.columns)
+    const out = row.slice(0, layout.columns)
     blank.forEach((c) => (out[c] = ''))
-    const mob = String(out[MENTOR_MOBILE_COL[0]]).trim()
-    out[MENTOR_MOBILE_COL[0]] = mob ? pseudonym_(mob, salt) : ''
+    const mob = String(out[mobileCol]).trim()
+    out[mobileCol] = mob ? pseudonym_(mob, salt) : ''
     return out
   })
+}
+
+/** Email the script owner when files are skipped, so a changed layout doesn't go unnoticed. */
+function notifySkipped_(lines) {
+  try {
+    MailApp.sendEmail(
+      Session.getEffectiveUser().getEmail(),
+      `ARP dashboard exporter: ${lines.length} file(s) skipped`,
+      `These files were not exported and won't be retried until they change on Drive:\n\n${lines.join('\n')}\n\n` +
+        'If the source layout changed, the exporter (apps-script/Code.js) and etl/build.py need updating. ' +
+        'Run status() in the script editor for the full list.',
+    )
+  } catch (e) {
+    console.error(`could not send the skipped-files email: ${e.message}`)
+  }
 }
 
 /** Stable, non-reversible mentor ID from a mobile number. */

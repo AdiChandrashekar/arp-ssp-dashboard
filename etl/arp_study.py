@@ -320,6 +320,8 @@ def r3(x, n=3):
 
 def main():
     raw, _ = build.read_exports(EXPORTS)
+    # The study reads the old form's columns; the October 2026 form asks different questions.
+    raw = raw[raw["_layout"] == "1"].reset_index(drop=True)
     d = frame(raw)
     fln_ids = [i[0] for i in FLN_ITEMS]
     g_ids = [i[0] for i in G_ITEMS]
